@@ -1,0 +1,19 @@
+raw_token_clean,target_ingredient_name,target_class_override,action,notes
+hctz,hydrochlorothiazide,,map_ingredient,Common US patient abbreviation for hydrochlorothiazide
+asa,aspirin,,map_ingredient,Common abbreviation for aspirin (non-target)
+water pill,,antihypertensive,map_class_only,Colloquial patient term for diuretic/BP medication
+blood pressure pill,,antihypertensive,map_class_only,Unspecified antihypertensive class self-report
+blood pressure med,,antihypertensive,map_class_only,Unspecified antihypertensive class self-report
+blood pressure medication,,antihypertensive,map_class_only,Unspecified antihypertensive class self-report
+bp med,,antihypertensive,map_class_only,Unspecified antihypertensive class self-report
+bp pill,,antihypertensive,map_class_only,Unspecified antihypertensive class self-report
+sugar pill,,antidiabetic,map_class_only,Colloquial patient term for oral antidiabetic
+diabetes pill,,antidiabetic,map_class_only,Unspecified antidiabetic class self-report
+diabetes med,,antidiabetic,map_class_only,Unspecified antidiabetic class self-report
+insulin,,antidiabetic,map_class_only,Unspecified insulin type self-report
+antidepressant,,antidepressant,map_class_only,Unspecified antidepressant class self-report
+antipsychotic,,antipsychotic,map_class_only,Unspecified antipsychotic class self-report
+multivitamin,,,ignore,OTC dietary supplement
+fish oil,,,ignore,OTC dietary supplement
+melatonin,,,ignore,OTC sleep supplement
+vitamin d3,,,ignore,OTC dietary supplement

@@ -1,0 +1,28 @@
+# R session & IDE artifacts
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+*.Rproj
+.DS_Store
+
+# Protect licensed NLM RxNorm / UMLS releases & built reference bundles
+*.RRF
+*.rrf
+*.rds
+*.zip
+RxNorm_full*
+rrf/
+
+# Protect private cohort data & generated coding outputs (NEVER commit PII!)
+data/
+private/
+output/
+demo_output/
+*private*.csv
+coded_medication_classes.csv
+medication_match_audit.csv
+medication_manual_review_queue.csv
+medication_suppressed_qc.csv
+term_to_ing.csv
+ing_to_atc.csv
