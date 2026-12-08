@@ -31,16 +31,16 @@ Instead of trying to guess broad drug classes directly from messy text, the pipe
 
 ### Concrete Examples (from `example_data/sample_medications.csv`)
 
-| Raw Free-Text Response | What the Coder Does | Output (`AP / AD / DM / HTN`) | `needs_manual_review` |
-| :--- | :--- | :---: | :---: |
-| `"Lisinorprill 10mg daily, Metforman 500 mg BID, Prozac 20mg"` | Fuzzy-matches `lisinopril` & `metformin`; exact-matches `Prozac` → `fluoxetine` | `0 / 1 / 1 / 1` | `0` |
-| `"Symbyax 6/25, stopped taking seroquel and risperdal, melatonin 3mg"` | Expands `Symbyax` → `olanzapine` + `fluoxetine`; suppresses negated clause; ignores `melatonin` | `1 / 1 / 0 / 0` | `0` |
-| `"lithium 300mg, prochlorperazine 10mg PRN"` | Exact-matches both, then excludes `N05AN01` (lithium) & `N05AB04` (antiemetic) from antipsychotics | `0 / 0 / 0 / 0` | `0` |
-| `"lisinopril-hctz 20/12.5, Ozempic weekly"` | Splits hyphenated combo into `lisinopril` + `hydrochlorothiazide`; exact-matches `Ozempic` → `semaglutide` | `0 / 0 / 1 / 1` | `0` |
-| `"Contrave, Timoptic"` | Applies brand-level exclusions (weight-loss bupropion/naltrexone & glaucoma timolol drops) before ingredient mapping | `0 / 0 / 0 / 0` | `0` |
-| `"seroquel (stopped), risperdal stopped, timolol 0.5% eye drops"` | Suppresses both stopped drugs and ophthalmic route (logged in `suppressed_segments`) | `0 / 0 / 0 / 0` | `0` |
-| `"clonidine skin patch, take a water pill daily"` | Keeps systemic transdermal clonidine patch; catches embedded `"water pill"` via crosswalk | `0 / 0 / 0 / 1` | `0` |
-| `"prozac mysterydrug99, lamisal, heart pill"` | Codes `Prozac` (`AD = 1`), flags participant for `mysterydrug99` (unrecognized), `lamisal` (ambiguous between *Lamisil* & *Lamictal*), and `heart pill` (vague wording) | `0 / 1 / 0 / 0` | **`1`** |
+| Raw Free-Text Response | What the Coder Does | `antipsychotic` | `antidepressant` | `antidiabetic` | `antihypertensive` | `needs_manual_review` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `"Lisinorprill 10mg daily, Metforman 500 mg BID, Prozac 20mg"` | Fuzzy-matches `lisinopril` & `metformin`; exact-matches `Prozac` → `fluoxetine` | `0` | `1` | `1` | `1` | `0` |
+| `"Symbyax 6/25, stopped taking seroquel and risperdal, melatonin 3mg"` | Expands `Symbyax` → `olanzapine` + `fluoxetine`; suppresses negated clause; ignores `melatonin` | `1` | `1` | `0` | `0` | `0` |
+| `"lithium 300mg, prochlorperazine 10mg PRN"` | Exact-matches both, then excludes `N05AN01` (lithium) & `N05AB04` (antiemetic) from antipsychotics | `0` | `0` | `0` | `0` | `0` |
+| `"lisinopril-hctz 20/12.5, Ozempic weekly"` | Splits hyphenated combo into `lisinopril` + `hydrochlorothiazide`; exact-matches `Ozempic` → `semaglutide` | `0` | `0` | `1` | `1` | `0` |
+| `"Contrave, Timoptic"` | Applies brand-level exclusions (weight-loss bupropion/naltrexone & glaucoma timolol drops) before ingredient mapping | `0` | `0` | `0` | `0` | `0` |
+| `"seroquel (stopped), risperdal stopped, timolol 0.5% eye drops"` | Suppresses both stopped drugs and ophthalmic route (logged in `suppressed_segments`) | `0` | `0` | `0` | `0` | `0` |
+| `"clonidine skin patch, take a water pill daily"` | Keeps systemic transdermal clonidine patch; catches embedded `"water pill"` via crosswalk | `0` | `0` | `0` | `1` | `0` |
+| `"prozac mysterydrug99, lamisal, heart pill"` | Codes `Prozac` (`antidepressant = 1`), flags participant for `mysterydrug99` (unrecognized), `lamisal` (ambiguous between *Lamisil* & *Lamictal*), and `heart pill` (vague wording) | `0` | `1` | `0` | `0` | **`1`** |
 
 ---
 
