@@ -2,7 +2,7 @@
 # Offline Free-Text Medication Coder (RxNorm + WHO ATC, Flat R Tables)
 # ==============================================================================
 # Purpose:
-#   100% local/offline, database-free R pipeline that:
+#   100% local/offline R pipeline that:
 #     1. Streams NLM RxNorm Full Monthly Release RRF files (`RXNCONSO.RRF` and
 #        `RXNREL.RRF`) in low-memory chunks into compact flat R tables (`.rds`
 #        and optional `.csv`).
@@ -25,8 +25,8 @@
 #      Unzip so `rrf/RXNCONSO.RRF` and `rrf/RXNREL.RRF` exist locally.
 #
 # Privacy / Security:
-#   - Zero network calls and zero external database servers. Everything stays
-#     in local flat files on your encrypted workstation or HIPAA enclave.
+#   - Zero network calls. Everything stays in local flat files on your encrypted
+#     workstation or HIPAA enclave.
 # ==============================================================================
 
 REQUIRED_PKGS <- c("dplyr", "tibble", "stringdist")
@@ -108,7 +108,7 @@ TARGET_CLASSES <- c("antipsychotic", "antidepressant", "antidiabetic", "antihype
 
 
 # ==============================================================================
-# SECTION 1: FLAT-FILE RXNORM / ATC TABLE BUILDER (NO EXTERNAL DATABASE)
+# SECTION 1: FLAT-FILE RXNORM / ATC TABLE BUILDER
 # ==============================================================================
 
 #' Stream-read a pipe-delimited RxNorm RRF file in chunks with fast regex pre-filtering

@@ -1,6 +1,6 @@
 # Offline Free-Text Medication Coder (RxNorm + WHO ATC in R)
 
-A **100% local, offline, database-free R pipeline** for coding messy self-reported free-text medications into standardized binary (`1 = yes`, `0 = no`) therapeutic class indicators without uploading participant data to any cloud service.
+A **100% local, offline R pipeline** for coding messy self-reported free-text medications into standardized binary (`1 = yes`, `0 = no`) therapeutic class indicators without uploading participant data to any cloud service.
 
 Currently configured for four medication classes:
 * **`antipsychotic`** — WHO ATC `N05A` (excluding lithium `N05AN` and prochlorperazine `N05AB04` by default)
@@ -51,8 +51,6 @@ Install the three required CRAN packages in R:
 ```r
 install.packages(c("dplyr", "tibble", "stringdist"))
 ```
-
-No external databases (SQLite, DuckDB, PostgreSQL) or Python environments are needed.
 
 ---
 
