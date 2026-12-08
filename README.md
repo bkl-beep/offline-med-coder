@@ -139,14 +139,39 @@ write.csv(res$suppressed_segments, "output/medication_suppressed_qc.csv",       
 
 ---
 
-## 5. Iterative Manual Adjudication & Sensitivity Toggles
+## 5. Typical Workflow on Real Data (Iterative Review & Crosswalk)
 
-* **Iterative QC with `manual_crosswalk_template.csv`:** Open `medication_manual_review_queue.csv` sorted by descending frequency. Add resolved entries (abbreviations, severe typos, colloquial terms, or non-medication ignores) to `manual_crosswalk_template.csv` and re-run `code_medications()`. The loader validates every target ingredient and class name at runtime so typos fail loudly instead of silently coding as `0`.
-* **Sensitivity toggles in `CONFIG` ([`rxnorm_atc_med_coder.R`](rxnorm_atc_med_coder.R)):**
-  * `exclude_antipsychotic_atc`: excludes lithium (`N05AN`) and prochlorperazine (`N05AB04`) by default.
-  * `exclude_antihypertensive_atc`: includes commented presets to exclude autism/ADHD/anxiety off-label agents (clonidine `C02AC01`, guanfacine `C02AC02`, propranolol `C07AA05`, prazosin `C02CA01`) or loop diuretics (`C03CA`).
-  * `exclude_brand_*`: excludes non-target indication brands *before* brand-to-ingredient collapse (`Contrave`/`Zyban` from `antidepressant`; `Timoptic`/`Betimol`/`Istalol`/`Rogaine` from `antihypertensive`; optional presets for `Wegovy`/`Zepbound`/`Saxenda` and `Intuniv`/`Kapvay`).
-  * `na_if_missing_response`: defaults to `FALSE` (strict `1`/`0` for all participants); set to `TRUE` to output `NA` when all rows for a participant have `NA` free text.
+You do **not** need to build a drug list from scratch before running on your cohort. `manual_crosswalk_template.csv` comes **pre-populated with 18 starter rows** (common abbreviations like `hctz`/`asa`, colloquial terms like `water pill`/`sugar pill`/`bp med`, and OTC supplements like `vitamin d3`/`melatonin`), while RxNorm + fuzzy matching handles the vast majority of medications automatically.
+
+### Step-by-Step Real-Data Workflow
+1. **Copy the crosswalk template locally (recommended for privacy):**
+   * Copy `manual_crosswalk_template.csv` into a local gitignored folder (e.g., `data/study_crosswalk.csv`) and set `CONFIG$manual_crosswalk_path <- "data/study_crosswalk.csv"`. That way, if you later add local clinic names or study-specific notes, they can never be pushed to GitHub.
+   * Review the 18 starter rows—if your study protocol prefers *not* to code vague terms like `"water pill"` or `"sugar pill"` as `1`, delete those rows or change their `action` to `ignore`.
+2. **Run Pass 1 on your dataset:**
+   * Run `code_medications()` and export all five output tables.
+3. **Adjudicate high-frequency items from `medication_manual_review_queue.csv`:**
+   * Open `medication_manual_review_queue.csv`, which is sorted from **most frequent to least frequent**.
+   * Add resolved recurring items (severe typos, abbreviations, OTC supplements, or non-drug words) as new rows in your local crosswalk using one of three `action` values:
+
+   | `action` | Columns to Fill | Effect | Example Row |
+   | :--- | :--- | :--- | :--- |
+   | `map_ingredient` | `raw_token_clean`, `target_ingredient_name` | Maps a typo or abbreviation to an exact RxNorm name, which is then classified via WHO ATC. | `seroqul,quetiapine,,map_ingredient,Severe typo` |
+   | `map_class_only` | `raw_token_clean`, `target_class_override` | Directly codes `1` for one (or more, comma-separated) of the 4 classes when no specific drug was named. | `water pill,,antihypertensive,map_class_only,Colloquial diuretic` |
+   | `ignore` | `raw_token_clean` only | Codes `0` across all classes and removes the token from `review_queue` and `needs_manual_review`. | `fish oil,,,ignore,OTC supplement` |
+
+4. **Re-run `code_medications()`:**
+   * Each crosswalk row resolves that term consistently across every participant who wrote it and clears them from `participant_review`. The loader validates every `target_ingredient_name` and `target_class_override` at runtime so typos stop loudly instead of silently coding as `0`.
+5. **Final participant-level & QC checks:**
+   * Filter `medication_participant_review.csv` to `needs_manual_review == 1` to adjudicate any remaining rare or ambiguous individual cases (each row includes `review_tokens`, a brief plain-English `review_reason`, and `raw_med_text`).
+   * Spot-check `medication_suppressed_qc.csv` to confirm no current systemic medications were accidentally suppressed as negated/non-systemic, and optionally sample `medication_match_audit.csv` (especially `tier2_fuzzy_accepted` rows) to estimate sensitivity/PPV for your Methods section.
+
+---
+
+## 6. Sensitivity Toggles in `CONFIG` ([`rxnorm_atc_med_coder.R`](rxnorm_atc_med_coder.R))
+* `exclude_antipsychotic_atc`: excludes lithium (`N05AN`) and prochlorperazine (`N05AB04`) by default.
+* `exclude_antihypertensive_atc`: includes commented presets to exclude autism/ADHD/anxiety off-label agents (clonidine `C02AC01`, guanfacine `C02AC02`, propranolol `C07AA05`, prazosin `C02CA01`) or loop diuretics (`C03CA`).
+* `exclude_brand_*`: excludes non-target indication brands *before* brand-to-ingredient collapse (`Contrave`/`Zyban` from `antidepressant`; `Timoptic`/`Betimol`/`Istalol`/`Rogaine` from `antihypertensive`; optional presets for `Wegovy`/`Zepbound`/`Saxenda` and `Intuniv`/`Kapvay`).
+* `na_if_missing_response`: defaults to `FALSE` (strict `1`/`0` for all participants); set to `TRUE` to output `NA` when all rows for a participant have `NA` free text.
 
 ---
 
