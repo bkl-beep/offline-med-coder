@@ -196,13 +196,17 @@ res <- code_medications(
   config         = CONFIG
 )
 
-utils::write.csv(res$participant_classes, file.path(out_dir, "coded_medication_classes.csv"),     row.names = FALSE)
-utils::write.csv(res$audit_matches,       file.path(out_dir, "medication_match_audit.csv"),       row.names = FALSE)
+utils::write.csv(res$participant_classes, file.path(out_dir, "coded_medication_classes.csv"),       row.names = FALSE)
+utils::write.csv(res$participant_review,  file.path(out_dir, "medication_participant_review.csv"),  row.names = FALSE)
+utils::write.csv(res$audit_matches,       file.path(out_dir, "medication_match_audit.csv"),         row.names = FALSE)
 utils::write.csv(res$review_queue,        file.path(out_dir, "medication_manual_review_queue.csv"), row.names = FALSE)
-utils::write.csv(res$suppressed_segments, file.path(out_dir, "medication_suppressed_qc.csv"),     row.names = FALSE)
+utils::write.csv(res$suppressed_segments, file.path(out_dir, "medication_suppressed_qc.csv"),       row.names = FALSE)
 
 cat("\n=== Coded Participant-Level Classes (1 = yes, 0 = no) ===\n")
 print(res$participant_classes, n = 30)
+
+cat("\n=== Participants Flagged for Manual Review (separate table) ===\n")
+print(res$participant_review %>% filter(.data$needs_manual_review == 1L), n = 30)
 
 cat("\n=== Manual Review Queue (unmatched / ambiguous tokens) ===\n")
 print(res$review_queue, n = 30)

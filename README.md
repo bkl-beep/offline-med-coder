@@ -12,6 +12,38 @@ Currently configured for four medication classes:
 
 ---
 
+## How It Works (Plain Language & Examples)
+
+Instead of trying to guess broad drug classes directly from messy text, the pipeline works in **four transparent steps**, completely offline on your computer:
+
+1. **Clean & split each response into individual medications:**
+   * Breaks comma-, semicolon-, newline-, `"and"`-, and slash-separated lists into segments while checking for **past/stopped use** (e.g., `"stopped taking seroquel and risperdal"`, `"risperdal stopped"`, `"none"`, `"N/A"`) and **non-systemic routes** (e.g., `"timolol 0.5% eye drops"`). Systemic skin patches (e.g., clonidine patch) are kept, and phrases like `"bupropion to quit smoking"` are *not* falsely negated.
+   * Strips doses and schedules (`10mg`, `BID`, `daily`, `6/25`), while keeping release/product details (`Toprol-XL`, `Humulin N`, `valproate sodium`) intact for exact matching first, and splitting hyphenated combinations (`lisinopril-hctz`, `olanzapine-fluoxetine`) into individual drugs.
+2. **Match each medication name to standardized active ingredient(s) using RxNorm:**
+   * **Tier 0 (Custom crosswalk):** Checks your editable `manual_crosswalk_template.csv` first (e.g., `hctz` → `hydrochlorothiazide`, `water pill` → antihypertensive, `vitamin d3` → ignore).
+   * **Tier 1 (Exact RxNorm lookup):** Matches exact generic names, salts, and brand names—automatically expanding combination brands like **Symbyax** into *olanzapine + fluoxetine* and **Janumet** into *metformin + sitagliptin*.
+   * **Tier 2 (Guarded fuzzy matching):** Fixes clear typos (e.g., `Lisinorprill` → `lisinopril`, `Metforman` → `metformin`, `risperdone` → `risperidone`) using Damerau-Levenshtein edit distance + Jaro-Winkler similarity against the **entire** RxNorm vocabulary. Short tokens (`<5` characters) are never guessed, and near-ties between two different drugs (e.g., `lamisal` sitting between *Lamisil* and *Lamictal*) are rejected and sent to manual review instead of auto-accepted.
+3. **Map ingredients to WHO ATC therapeutic classes (1 = yes, 0 = no):**
+   * Assigns `1` or `0` per participant for `antipsychotic`, `antidepressant`, `antidiabetic`, and `antihypertensive` using WHO ATC Level-5 codes plus study-specific rules (e.g., excluding **lithium** and **prochlorperazine** from antipsychotics, and excluding non-target brands like **Contrave** and **Timoptic** before collapsing brand names to ingredients).
+4. **Flag participants and tokens that need manual review:**
+   * Any participant with an unrecognized term, short unknown abbreviation, vague wording (e.g., `"heart pill"`), or ambiguous look-alike fuzzy match is flagged `needs_manual_review = 1` in a separate `participant_review` table—complete with a brief plain-English `review_reason` and their original `raw_med_text`.
+   * *(Note: Unfamiliar non-stopword text such as a prescriber's name or clinic will also be flagged for review, since deterministic code cannot distinguish a surname from a heavily misspelled medication.)*
+
+### Concrete Examples (from `example_data/sample_medications.csv`)
+
+| Raw Free-Text Response | What the Coder Does | Output (`AP / AD / DM / HTN`) | `needs_manual_review` |
+| :--- | :--- | :---: | :---: |
+| `"Lisinorprill 10mg daily, Metforman 500 mg BID, Prozac 20mg"` | Fuzzy-matches `lisinopril` & `metformin`; exact-matches `Prozac` → `fluoxetine` | `0 / 1 / 1 / 1` | `0` |
+| `"Symbyax 6/25, stopped taking seroquel and risperdal, melatonin 3mg"` | Expands `Symbyax` → `olanzapine` + `fluoxetine`; suppresses negated clause; ignores `melatonin` | `1 / 1 / 0 / 0` | `0` |
+| `"lithium 300mg, prochlorperazine 10mg PRN"` | Exact-matches both, then excludes `N05AN01` (lithium) & `N05AB04` (antiemetic) from antipsychotics | `0 / 0 / 0 / 0` | `0` |
+| `"lisinopril-hctz 20/12.5, Ozempic weekly"` | Splits hyphenated combo into `lisinopril` + `hydrochlorothiazide`; exact-matches `Ozempic` → `semaglutide` | `0 / 0 / 1 / 1` | `0` |
+| `"Contrave, Timoptic"` | Applies brand-level exclusions (weight-loss bupropion/naltrexone & glaucoma timolol drops) before ingredient mapping | `0 / 0 / 0 / 0` | `0` |
+| `"seroquel (stopped), risperdal stopped, timolol 0.5% eye drops"` | Suppresses both stopped drugs and ophthalmic route (logged in `suppressed_segments`) | `0 / 0 / 0 / 0` | `0` |
+| `"clonidine skin patch, take a water pill daily"` | Keeps systemic transdermal clonidine patch; catches embedded `"water pill"` via crosswalk | `0 / 0 / 0 / 1` | `0` |
+| `"prozac mysterydrug99, lamisal, heart pill"` | Codes `Prozac` (`AD = 1`), flags participant for `mysterydrug99` (unrecognized), `lamisal` (ambiguous between *Lamisil* & *Lamictal*), and `heart pill` (vague wording) | `0 / 1 / 0 / 0` | **`1`** |
+
+---
+
 ## 1. Prerequisites
 
 Install the three required CRAN packages in R:
@@ -91,18 +123,20 @@ res <- code_medications(
 )
 
 # 4. Save outputs locally
-write.csv(res$participant_classes, "output/coded_medication_classes.csv",     row.names = FALSE)
-write.csv(res$audit_matches,       "output/medication_match_audit.csv",       row.names = FALSE)
+write.csv(res$participant_classes, "output/coded_medication_classes.csv",       row.names = FALSE)
+write.csv(res$participant_review,  "output/medication_participant_review.csv",  row.names = FALSE)
+write.csv(res$audit_matches,       "output/medication_match_audit.csv",         row.names = FALSE)
 write.csv(res$review_queue,        "output/medication_manual_review_queue.csv", row.names = FALSE)
-write.csv(res$suppressed_segments, "output/medication_suppressed_qc.csv",     row.names = FALSE)
+write.csv(res$suppressed_segments, "output/medication_suppressed_qc.csv",       row.names = FALSE)
 ```
 
 ### Outputs Produced
 | Table | Purpose |
 | :--- | :--- |
 | `participant_classes` | **Primary analysis table:** 1 row per participant with strictly integer `1` (yes) / `0` (no) indicators for `antipsychotic`, `antidepressant`, `antidiabetic`, and `antihypertensive`. |
+| `participant_review` | **Participant-level QC table:** 1 row per participant with `needs_manual_review` (`1`/`0`), `n_review_items`, `review_tokens`, a brief human-readable `review_reason`, and the participant's `raw_med_text`. |
 | `audit_matches` | Full segment- and ingredient-level provenance (raw text, match tier, similarity scores, RxNorm ingredient, ATC codes, brand overrides, negation/route flags). |
-| `review_queue` | Frequency-sorted unmatched tokens, stopword-only hints (e.g., `"heart pill"`), and ambiguous look-alike fuzzy matches (e.g., `"lamisal"` between *Lamisil* and *Lamictal*). |
+| `review_queue` | Frequency-sorted unique unmatched tokens, stopword-only hints (e.g., `"heart pill"`), and ambiguous look-alike fuzzy matches (e.g., `"lamisal"` between *Lamisil* and *Lamictal*). |
 | `suppressed_segments` | Frequency-sorted negated (`"stopped taking..."`, `"N/A"`) and non-systemic (`"eye drops"`, `"cream"`) segments for quick QC review. |
 
 ---

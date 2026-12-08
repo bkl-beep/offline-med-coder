@@ -268,6 +268,19 @@ stopifnot("heart pill" %in% rq$unresolved_token)
 lamisal_row <- rq[rq$unresolved_token == "lamisal", ]
 stopifnot(nrow(lamisal_row) == 1L, lamisal_row$match_tier == "review_ambiguous_fuzzy")
 
+# Verify participant_review separate table (1/0 flag + human-readable reason)
+pr <- res$participant_review
+stopifnot(nrow(pr) == nrow(pc))
+stopifnot(identical(names(pr)[1], "study_id"))
+stopifnot(all(pr$needs_manual_review %in% c(0L, 1L)))
+flagged <- pr[pr$needs_manual_review == 1L, ]
+stopifnot(nrow(flagged) == 1L, identical(flagged$study_id, "P12_partial_review"))
+stopifnot(identical(flagged$n_review_items, 3L))
+stopifnot(grepl("heart pill", flagged$review_reason, fixed = TRUE))
+stopifnot(grepl("lamisal", flagged$review_reason, fixed = TRUE))
+stopifnot(grepl("xyzunknownmed", flagged$review_reason, fixed = TRUE))
+stopifnot(all(is.na(pr$review_reason[pr$needs_manual_review == 0L])))
+
 # Verify N/A did NOT leak into review_queue and DID appear in suppressed_segments
 stopifnot(!any(rq$unresolved_token %in% c("n", "a", "na", "n/a")))
 stopifnot("N/A" %in% res$suppressed_segments$raw_segment)
@@ -289,6 +302,10 @@ res_wegovy_default <- code_medications(tibble(id = "W1", txt = "Wegovy"), "id", 
 res_wegovy_excl    <- code_medications(tibble(id = "W1", txt = "Wegovy"), "id", "txt", ref_glp, cfg_glp)
 stopifnot(identical(res_wegovy_default$participant_classes$antidiabetic, 1L))
 stopifnot(identical(res_wegovy_excl$participant_classes$antidiabetic,    0L))
+# Verify zero-flagged-participant cohort edge case in participant_review
+stopifnot(identical(res_wegovy_default$participant_review$needs_manual_review, 0L))
+stopifnot(identical(res_wegovy_default$participant_review$n_review_items, 0L))
+stopifnot(is.na(res_wegovy_default$participant_review$review_reason))
 
 # --- Test 5: Crosswalk validation MUST error loudly on bad target / plural class ---
 bad_mc1 <- file.path(tmp_dir, "bad_mc1.csv")

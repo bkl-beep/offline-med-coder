@@ -1271,6 +1271,44 @@ match_unique_segments <- function(seg_pairs,
 # SECTION 4: END-TO-END PARTICIPANT-LEVEL CODER (1 = YES, 0 = NO)
 # ==============================================================================
 
+#' Build a concise human-readable explanation for why an item needs manual review
+format_review_reason <- function(unresolved_token,
+                                 match_tier,
+                                 suggested_match,
+                                 sim_jw,
+                                 runner_up_str) {
+  n_rows <- length(unresolved_token)
+  if (n_rows == 0L) return(character(0L))
+
+  out <- character(n_rows)
+  for (i in seq_len(n_rows)) {
+    tok  <- unresolved_token[i]
+    tier <- match_tier[i]
+    sugg <- suggested_match[i]
+    jw   <- sim_jw[i]
+    run2 <- runner_up_str[i]
+
+    out[i] <- if (identical(tier, "review_ambiguous_fuzzy")) {
+      sprintf(
+        "Ambiguous look-alike '%s' ('%s' [JW=%.3f] vs '%s')",
+        tok, sugg, jw, ifelse(is.na(run2), "other", run2)
+      )
+    } else if (identical(tier, "unmatched_stopwords_only")) {
+      sprintf("Vague wording '%s' (no specific drug name found)", tok)
+    } else if (identical(tier, "unmatched_short_token")) {
+      sprintf("Short unrecognized token '%s' (<5 chars; skipped by fuzzy guardrail)", tok)
+    } else if (!is.na(sugg) && nzchar(sugg)) {
+      sprintf(
+        "Unrecognized term '%s' (closest '%s' below threshold [JW=%.3f])",
+        tok, sugg, jw
+      )
+    } else {
+      sprintf("Unrecognized term '%s' (no RxNorm or crosswalk match)", tok)
+    }
+  }
+  out
+}
+
 #' Code participant free-text medication data into 1/0 class indicators
 #'
 #' @param participant_df Data frame (wide or long) with participant ID and free-text med column.
@@ -1279,10 +1317,11 @@ match_unique_segments <- function(seg_pairs,
 #' @param ref            Reference list returned by load_med_reference().
 #' @param config         Configuration list.
 #'
-#' @return A list with 4 flat tibbles:
+#' @return A list with 5 flat tibbles:
 #'   - participant_classes : 1 row/participant with 4 binary (1/0) class columns
+#'   - participant_review  : 1 row/participant with needs_manual_review (1/0), tokens & brief reason
 #'   - audit_matches       : Segment- and ingredient-level match provenance
-#'   - review_queue        : Frequency-sorted unresolved/ambiguous words (including partials)
+#'   - review_queue        : Frequency-sorted unique unresolved/ambiguous tokens across cohort
 #'   - suppressed_segments : Frequency-sorted negated & non-systemic segments for QC
 code_medications <- function(participant_df,
                              id_col = "participant_id",
@@ -1387,11 +1426,16 @@ code_medications <- function(participant_df,
   all_participants <- participant_df %>%
     transmute(
       participant_id = .data[[id_col]],
-      raw_text_val   = .data[[text_col]]
+      raw_text_val   = as.character(.data[[text_col]])
     ) %>%
     group_by(.data$participant_id) %>%
     summarise(
-      is_missing_raw = all(is.na(.data$raw_text_val)),
+      is_missing_raw    = all(is.na(.data$raw_text_val)),
+      raw_text_combined = ifelse(
+        all(is.na(.data$raw_text_val)),
+        NA_character_,
+        paste(stats::na.omit(.data$raw_text_val), collapse = " | ")
+      ),
       .groups = "drop"
     )
 
@@ -1424,15 +1468,58 @@ code_medications <- function(participant_df,
 
   names(participant_classes)[1] <- id_col
 
-  # 6. Frequency-sorted review queue (captures BOTH fully unmatched segments AND
-  #    unresolved/ambiguous residual words inside partially matched multi-word segments!)
-  review_queue <- parsed %>%
+  # 6. Participant-level manual review table & cohort-level frequency-sorted review queue
+  #    (captures BOTH fully unmatched segments AND unresolved/ambiguous residual words
+  #    inside partially matched multi-word segments!)
+  participant_unmatched <- parsed %>%
     filter(!.data$is_negated, !.data$is_non_systemic, nzchar(.data$seg_core)) %>%
     inner_join(
       matched_res$unmatched_words,
       by = c("seg_core", "seg_stripped"),
       relationship = "many-to-many"
+    )
+
+  participant_review_summary <- participant_unmatched %>%
+    distinct(
+      .data$participant_id,
+      .data$unresolved_token,
+      .data$match_tier,
+      .data$suggested_match,
+      .data$sim_jw,
+      .data$runner_up_str
     ) %>%
+    mutate(
+      item_reason = format_review_reason(
+        unresolved_token = .data$unresolved_token,
+        match_tier       = .data$match_tier,
+        suggested_match  = .data$suggested_match,
+        sim_jw           = .data$sim_jw,
+        runner_up_str    = .data$runner_up_str
+      )
+    ) %>%
+    arrange(.data$participant_id, .data$unresolved_token) %>%
+    group_by(.data$participant_id) %>%
+    summarise(
+      n_review_items = as.integer(n()),
+      review_tokens  = paste(.data$unresolved_token, collapse = "; "),
+      review_reason  = paste(.data$item_reason, collapse = "; "),
+      .groups = "drop"
+    )
+
+  participant_review <- all_participants %>%
+    left_join(participant_review_summary, by = "participant_id") %>%
+    transmute(
+      participant_id      = .data$participant_id,
+      needs_manual_review = as.integer(!is.na(.data$n_review_items) & .data$n_review_items > 0L),
+      n_review_items      = ifelse(is.na(.data$n_review_items), 0L, .data$n_review_items),
+      review_tokens       = .data$review_tokens,
+      review_reason       = .data$review_reason,
+      raw_med_text        = .data$raw_text_combined
+    )
+
+  names(participant_review)[1] <- id_col
+
+  review_queue <- participant_unmatched %>%
     group_by(
       .data$unresolved_token,
       .data$match_tier,
@@ -1464,6 +1551,7 @@ code_medications <- function(participant_df,
 
   list(
     participant_classes = participant_classes,
+    participant_review  = participant_review,
     audit_matches       = audit_matches,
     review_queue        = review_queue,
     suppressed_segments = suppressed_segments
@@ -1513,8 +1601,9 @@ if (FALSE) {
   )
 
   print(res$participant_classes)
-  utils::write.csv(res$participant_classes, "coded_medication_classes.csv",     row.names = FALSE)
-  utils::write.csv(res$audit_matches,       "medication_match_audit.csv",       row.names = FALSE)
-  utils::write.csv(res$review_queue,        "medication_manual_review_queue.csv", row.names = FALSE)
-  utils::write.csv(res$suppressed_segments, "medication_suppressed_qc.csv",     row.names = FALSE)
+  utils::write.csv(res$participant_classes, "coded_medication_classes.csv",        row.names = FALSE)
+  utils::write.csv(res$participant_review,  "medication_participant_review.csv",   row.names = FALSE)
+  utils::write.csv(res$audit_matches,       "medication_match_audit.csv",          row.names = FALSE)
+  utils::write.csv(res$review_queue,        "medication_manual_review_queue.csv",  row.names = FALSE)
+  utils::write.csv(res$suppressed_segments, "medication_suppressed_qc.csv",        row.names = FALSE)
 }

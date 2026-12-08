@@ -21,6 +21,7 @@ output/
 demo_output/
 *private*.csv
 coded_medication_classes.csv
+medication_participant_review.csv
 medication_match_audit.csv
 medication_manual_review_queue.csv
 medication_suppressed_qc.csv
